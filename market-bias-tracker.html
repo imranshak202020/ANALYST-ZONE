@@ -66,12 +66,12 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
 #market-bias-app .mb-pill.active{background:rgba(201,168,76,.14);border-color:var(--gold);color:var(--gold);font-weight:600;}
 #market-bias-app .mb-pill.up.active{background:rgba(78,203,113,.14);border-color:var(--green);color:var(--green);}
 #market-bias-app .mb-pill.down.active{background:rgba(224,82,82,.14);border-color:var(--red);color:var(--red);}
-#market-bias-app .mb-tf-select{
-  background:var(--panel);border:1px solid var(--line);color:var(--text);
-  border-radius:20px;padding:6px 13px;font-family:var(--mono);font-size:12px;cursor:pointer;outline:none;transition:.15s;
+#market-bias-app .mb-tf-input{
+  background:var(--panel2);border:1px solid var(--line);color:var(--text);
+  border-radius:20px;padding:6px 13px;font-family:var(--mono);font-size:12px;width:155px;outline:none;transition:.15s;
 }
-#market-bias-app .mb-tf-select:hover, #market-bias-app .mb-tf-select:focus{border-color:var(--gold);color:var(--gold);}
-#market-bias-app .mb-tf-select.active{background:rgba(201,168,76,.14);border-color:var(--gold);color:var(--gold);font-weight:600;}
+#market-bias-app .mb-tf-input:hover, #market-bias-app .mb-tf-input:focus{border-color:var(--gold);color:var(--text);}
+#market-bias-app .mb-tf-input.active{background:rgba(201,168,76,.14);border-color:var(--gold);color:var(--gold);font-weight:600;}
 
 #market-bias-app .mb-search-row{flex:1;min-width:220px;max-width:340px;position:relative;}
 #market-bias-app .mb-search-row input{
@@ -237,9 +237,8 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
           <button class="mb-pill up" data-bias="up">▲ Bullish (<span id="cnt-up">0</span>)</button>
           <button class="mb-pill down" data-bias="down">▼ Bearish (<span id="cnt-down">0</span>)</button>
           <button class="mb-pill" data-bias="side">◆ Consolidation (<span id="cnt-side">0</span>)</button>
-          <select id="mb-tf-filter" class="mb-tf-select" aria-label="Filter by timeframe">
-            <option value="all">⏱ All TF</option>
-          </select>
+          <input id="mb-tf-filter" class="mb-tf-input" list="mb-tf-list" type="text" placeholder="⏱ TF (1d, 1w, 30m...)" autocomplete="off">
+          <datalist id="mb-tf-list"></datalist>
         </div>
         <div class="mb-search-row">
           <span class="mb-search-icon">&#128269;</span>
@@ -303,8 +302,18 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
   let mbAssets = {};
   let mbCurrentAsset = null;
   let mbBiasFilter = 'all';
-  let mbTfFilter = 'all';
+  let mbTfFilter = '';
   let mbSubscribed = false;
+
+  function mbNormTf(s){
+    const v = String(s || '').trim().toLowerCase();
+    if(!v) return '';
+    if(['1d','d','day','daily'].includes(v)) return 'daily';
+    if(['1w','w','wk','week','weekly'].includes(v)) return 'weekly';
+    if(['1mo','mo','mn','month','monthly'].includes(v)) return 'month';
+    if(/^\d+$/.test(v)) return v + 'm';
+    return v;
+  }
 
   const MB_CCY_FLAG = {
     USD:'us', EUR:'eu', GBP:'gb', JPY:'jp', CHF:'ch', CAD:'ca', AUD:'au', NZD:'nz',
@@ -478,33 +487,23 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
     if(!grid) return;
     const allNames = mbGetAssetNames();
 
-    // Populate Timeframe dropdown dynamically from live assets
-    const tfOrder = ['Month','Weekly','Daily','4H','1H','30m','15m','5m','1m'];
-    const tfCounts = {};
-    allNames.forEach(a => {
-      const latest = (mbAssets[a].entries || [])[0];
-      const tf = latest && latest.timeframe ? latest.timeframe : '';
-      if(tf) tfCounts[tf] = (tfCounts[tf] || 0) + 1;
-    });
-    const tfKeys = Object.keys(tfCounts).sort((a,b) => {
-      const ia = tfOrder.indexOf(a), ib = tfOrder.indexOf(b);
-      if(ia !== -1 && ib !== -1) return ia - ib;
-      if(ia !== -1) return -1;
-      if(ib !== -1) return 1;
-      return a.localeCompare(b);
-    });
-    const tfSel = document.getElementById('mb-tf-filter');
-    if(tfSel){
-      if(mbTfFilter !== 'all' && !tfCounts[mbTfFilter]) mbTfFilter = 'all';
-      tfSel.innerHTML = `<option value="all">⏱ All TF (${allNames.length})</option>` +
-        tfKeys.map(tf => `<option value="${mbEscapeHtml(tf)}">${mbEscapeHtml(tf)} (${tfCounts[tf]})</option>`).join('');
-      tfSel.value = mbTfFilter;
-      tfSel.classList.toggle('active', mbTfFilter !== 'all');
+    // Populate Timeframe autocomplete suggestions
+    const tfListEl = document.getElementById('mb-tf-list');
+    if(tfListEl){
+      const baseTfs = ['1m','5m','15m','30m','1h','2h','4h','1d','1w','Month'];
+      const liveTfs = allNames.map(a => ((mbAssets[a].entries||[])[0]||{}).timeframe).filter(Boolean);
+      const uniq = [...new Set([...liveTfs, ...baseTfs])];
+      tfListEl.innerHTML = uniq.map(tf => `<option value="${mbEscapeHtml(tf)}">`).join('');
     }
+    const tfInput = document.getElementById('mb-tf-filter');
+    const tfQuery = mbNormTf(mbTfFilter);
+    if(tfInput) tfInput.classList.toggle('active', !!tfQuery);
 
-    const tfMatched = mbTfFilter === 'all' ? allNames : allNames.filter(a => {
+    const tfMatched = !tfQuery ? allNames : allNames.filter(a => {
       const latest = (mbAssets[a].entries || [])[0];
-      return latest && latest.timeframe === mbTfFilter;
+      if(!latest || !latest.timeframe) return false;
+      const nTf = mbNormTf(latest.timeframe);
+      return nTf === tfQuery || nTf.includes(tfQuery) || latest.timeframe.toLowerCase().includes(mbTfFilter.trim().toLowerCase());
     });
 
     let upCnt = 0, downCnt = 0, sideCnt = 0;
@@ -648,10 +647,8 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
 
   document.addEventListener('input', function(e){
     if(e.target && e.target.id === 'mb-asset-search-input') mbRenderDashboard();
-  });
-  document.addEventListener('change', function(e){
     if(e.target && e.target.id === 'mb-tf-filter'){
-      mbTfFilter = e.target.value || 'all';
+      mbTfFilter = e.target.value || '';
       mbRenderDashboard();
     }
   });
