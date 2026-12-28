@@ -142,6 +142,8 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
   line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
 }
 #market-bias-app .mb-card.empty{grid-column:1/-1;color:var(--muted);cursor:default;text-align:center;font-size:13px;font-family:var(--mono);padding:34px 16px;}
+#market-bias-app .mb-skel{height:132px;background:linear-gradient(90deg,var(--panel) 25%,var(--panel2) 50%,var(--panel) 75%);background-size:200% 100%;animation:mbShim 1.2s infinite;border:1px solid var(--line);border-radius:10px;}
+@keyframes mbShim{0%{background-position:200% 0;}100%{background-position:-200% 0;}}
 
 /* ---------- DETAIL VIEW ---------- */
 #market-bias-app #detail-view{display:none;}
@@ -236,7 +238,7 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
         </div>
       </div>
       <div class="mb-grid" id="mb-asset-grid">
-        <div class="mb-card empty">Loading live market bias...</div>
+        <div class="mb-skel"></div><div class="mb-skel"></div><div class="mb-skel"></div><div class="mb-skel"></div>
       </div>
     </div>
 
@@ -285,7 +287,7 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
   <div class="copyright">© 2026 Analyst Zone. All rights reserved.</div>
 </footer>
 
-<script src="admin.js?v=2"></script>
+<script src="admin.js?v=3"></script>
 <script src="site-ui.js?v=1"></script>
 <script>
 (function(){
@@ -399,6 +401,33 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
     });
   }
 
+  const MB_CACHE_KEY = 'az_bias_cache_v1';
+  function mbLoadCache(){
+    try{
+      const raw = localStorage.getItem(MB_CACHE_KEY);
+      if(!raw) return;
+      const parsed = JSON.parse(raw);
+      if(parsed && typeof parsed === 'object' && Object.keys(parsed).length){
+        mbAssets = parsed;
+        mbRender();
+      }
+    }catch(e){}
+  }
+  function mbSaveCache(loaded){
+    try{
+      const slim = {};
+      Object.keys(loaded).forEach(k => {
+        const entries = (loaded[k].entries || []).map(e => ({
+          id: e.id || '', timeframe: e.timeframe || '', bias: e.bias || '',
+          note: e.note || '', tvLink: e.tvLink || '', createdAt: e.createdAt || '',
+          imgUrl: (e.imgUrl && !/^data:/i.test(e.imgUrl)) ? e.imgUrl : ''
+        }));
+        slim[k] = { entries, addedAt: loaded[k].addedAt || '' };
+      });
+      localStorage.setItem(MB_CACHE_KEY, JSON.stringify(slim));
+    }catch(e){}
+  }
+
   function mbSubscribe(db){
     if(!db || mbSubscribed) return;
     mbSubscribed = true;
@@ -409,6 +438,7 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
         loaded[doc.id] = { entries: data.entries || [], addedAt: data.addedAt || '' };
       });
       mbAssets = loaded;
+      mbSaveCache(loaded);
 
       // Handle initial deep link (?asset=XAUUSD)
       const params = new URLSearchParams(location.search);
@@ -422,6 +452,8 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
       console.error('Failed to sync market bias with Firestore:', err);
     });
   }
+
+  mbLoadCache();
 
   function mbRender(){
     if(mbCurrentAsset){

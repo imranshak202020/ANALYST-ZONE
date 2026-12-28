@@ -456,7 +456,7 @@
 </footer>
 </div>
 
-<script src="admin.js?v=2"></script>
+<script src="admin.js?v=3"></script>
 <script src="site-ui.js?v=1"></script>
 <script>
 // ---------- Ticker: every topic from MMC_v40.html's table of contents ----------
@@ -528,45 +528,68 @@ function renderReviews(list){
 renderReviews(seedReviews);
 
 // ---------- Live Firestore Sync (Bias Snapshot + Journal Stats + Reviews) ----------
+function renderHomeBias(items){
+  const pairsEl = document.getElementById('home-stat-pairs');
+  if(pairsEl) pairsEl.textContent = items.length;
+  items.sort((a,b) => (b.sortTs||'').localeCompare(a.sortTs||''));
+  const top = items.filter(x => x.latest).slice(0, 6);
+  const wrap = document.getElementById('home-bias-snap');
+  const grid = document.getElementById('home-bias-grid');
+  const cnt = document.getElementById('home-bias-count');
+  if(wrap && grid && top.length){
+    wrap.style.display = 'block';
+    if(cnt) cnt.textContent = items.length + ' Pairs Live';
+    grid.innerHTML = top.map(x => {
+      const b = x.latest.bias;
+      const meta = b === 'up' ? {cls:'up', lbl:'▲ Bullish'} : b === 'down' ? {cls:'down', lbl:'▼ Bearish'} : {cls:'side', lbl:'◆ Consolidation'};
+      return `
+        <a class="bs-card" href="market-bias-tracker.html?asset=${encodeURIComponent(x.asset)}">
+          <div class="bs-top">
+            <span class="bs-pair">${escapeHtml(x.asset)}</span>
+            <span class="bs-badge ${meta.cls}">${meta.lbl}</span>
+          </div>
+          <div class="bs-meta">
+            <span class="bs-tf">${escapeHtml(x.latest.timeframe || 'Daily')}</span>
+            <span>${timeAgoShort(x.latest.createdAt)}</span>
+          </div>
+          <div class="bs-note">${escapeHtml(x.latest.note || '')}</div>
+        </a>`;
+    }).join('');
+  }
+}
+
+try {
+  const cBias = JSON.parse(localStorage.getItem('az_bias_cache_v1') || '{}');
+  const cItems = Object.keys(cBias).map(k => {
+    const entries = (cBias[k] && cBias[k].entries) || [];
+    const latest = entries[0] || null;
+    return { asset: k, latest, sortTs: (latest && latest.createdAt) || (cBias[k] && cBias[k].addedAt) || '' };
+  });
+  if(cItems.length) renderHomeBias(cItems);
+} catch(e){}
+
 window.azWhenDbReady(function(db){
   // 1. Live Market Bias Snapshot (top 6 most recently updated)
   db.collection('marketBias').onSnapshot(function(snap){
     const items = [];
+    const slim = {};
     snap.forEach(doc => {
       const d = doc.data() || {};
       const entries = d.entries || [];
       const latest = entries[0] || null;
       const sortTs = (latest && latest.createdAt) || d.addedAt || '';
       items.push({ asset: doc.id, latest, sortTs });
+      slim[doc.id] = {
+        addedAt: d.addedAt || '',
+        entries: entries.map(e => ({
+          id: e.id||'', timeframe: e.timeframe||'', bias: e.bias||'',
+          note: e.note||'', tvLink: e.tvLink||'', createdAt: e.createdAt||'',
+          imgUrl: (e.imgUrl && !/^data:/i.test(e.imgUrl)) ? e.imgUrl : ''
+        }))
+      };
     });
-    const pairsEl = document.getElementById('home-stat-pairs');
-    if(pairsEl) pairsEl.textContent = items.length;
-
-    items.sort((a,b) => (b.sortTs||'').localeCompare(a.sortTs||''));
-    const top = items.filter(x => x.latest).slice(0, 6);
-    const wrap = document.getElementById('home-bias-snap');
-    const grid = document.getElementById('home-bias-grid');
-    const cnt = document.getElementById('home-bias-count');
-    if(wrap && grid && top.length){
-      wrap.style.display = 'block';
-      if(cnt) cnt.textContent = items.length + ' Pairs Live';
-      grid.innerHTML = top.map(x => {
-        const b = x.latest.bias;
-        const meta = b === 'up' ? {cls:'up', lbl:'▲ Bullish'} : b === 'down' ? {cls:'down', lbl:'▼ Bearish'} : {cls:'side', lbl:'◆ Consolidation'};
-        return `
-          <a class="bs-card" href="market-bias-tracker.html?asset=${encodeURIComponent(x.asset)}">
-            <div class="bs-top">
-              <span class="bs-pair">${escapeHtml(x.asset)}</span>
-              <span class="bs-badge ${meta.cls}">${meta.lbl}</span>
-            </div>
-            <div class="bs-meta">
-              <span class="bs-tf">${escapeHtml(x.latest.timeframe || 'Daily')}</span>
-              <span>${timeAgoShort(x.latest.createdAt)}</span>
-            </div>
-            <div class="bs-note">${escapeHtml(x.latest.note || '')}</div>
-          </a>`;
-      }).join('');
-    }
+    try { localStorage.setItem('az_bias_cache_v1', JSON.stringify(slim)); } catch(e){}
+    renderHomeBias(items);
   });
 
   // 2. Live Journal Stats in Hero Bar

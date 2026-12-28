@@ -438,7 +438,7 @@
   </div>
 </div>
 
-<script src="admin.js?v=2"></script>
+<script src="admin.js?v=3"></script>
 <script src="site-ui.js?v=1"></script>
 <script>
 let trades = [];
@@ -514,6 +514,8 @@ function rebuildFilterOptions(){
   fPair.value = pairs.includes(curP) ? curP : 'all';
 }
 
+const TR_CACHE_KEY = 'az_trades_cache_v1';
+
 function subscribeTrades(db){
   if(!db || tradesSubscribed) return;
   tradesSubscribed = true;
@@ -529,6 +531,7 @@ function subscribeTrades(db){
       loaded.push(Object.assign({id:id}, doc.data()));
     });
     trades = loaded;
+    try { localStorage.setItem(TR_CACHE_KEY, JSON.stringify(loaded)); } catch (e) {}
     page = 1;
     renderAll();
   }, function(err){
@@ -825,6 +828,14 @@ document.getElementById('noteModalCloseBtn').onclick = closeNoteModal;
 noteModalBg.addEventListener('click', e=>{ if(e.target===noteModalBg) closeNoteModal(); });
 document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeNoteModal(); });
 window.viewNote = viewNote;
+
+try {
+  const cachedTr = JSON.parse(localStorage.getItem(TR_CACHE_KEY) || '[]');
+  if (Array.isArray(cachedTr) && cachedTr.length) {
+    trades = cachedTr;
+    renderAll();
+  }
+} catch (e) {}
 
 window.azWhenDbReady(subscribeTrades);
 </script>

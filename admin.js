@@ -1,10 +1,5 @@
 /* ============================================================
-   Analyst Zone — Read-Only Firestore Bootstrap (Managed by Jarvis)
-   ============================================================
-   All Market Bias Tracker, Trading Journal, and Reviews data
-   sync live from Firestore (my-website-f5012) for visitors.
-   Updates are maintained autonomously by Jarvis — no client-side
-   admin gear, lock icon, or edit bar is exposed on the site.
+   Analyst Zone — Fast Read-Only Firestore Bootstrap (Jarvis)
    ============================================================ */
 
 const firebaseConfig = {
@@ -29,15 +24,27 @@ window.azWhenDbReady = function (cb) {
 };
 
 (function loadFirebaseSdk() {
+  ['https://www.gstatic.com', 'https://firestore.googleapis.com'].forEach(href => {
+    const l = document.createElement('link');
+    l.rel = 'preconnect';
+    l.href = href;
+    l.crossOrigin = 'anonymous';
+    document.head.appendChild(l);
+  });
+
+  // Load both scripts in parallel with async=false so browser downloads
+  // them simultaneously while executing strictly in order.
   const s1 = document.createElement('script');
   s1.src = "https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js";
-  s1.onload = () => {
-    const s2 = document.createElement('script');
-    s2.src = "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js";
-    s2.onload = initFirestore;
-    document.head.appendChild(s2);
-  };
+  s1.async = false;
+
+  const s2 = document.createElement('script');
+  s2.src = "https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js";
+  s2.async = false;
+  s2.onload = initFirestore;
+
   document.head.appendChild(s1);
+  document.head.appendChild(s2);
 })();
 
 function initFirestore() {
@@ -45,6 +52,10 @@ function initFirestore() {
     firebase.initializeApp(firebaseConfig);
   }
   db = firebase.firestore();
+  try {
+    db.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+  } catch (e) {}
+
   window.db = db;
   window.__azIsAdmin = false;
   window.__azEditMode = false;
