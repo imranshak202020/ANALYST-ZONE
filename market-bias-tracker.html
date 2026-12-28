@@ -66,6 +66,12 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
 #market-bias-app .mb-pill.active{background:rgba(201,168,76,.14);border-color:var(--gold);color:var(--gold);font-weight:600;}
 #market-bias-app .mb-pill.up.active{background:rgba(78,203,113,.14);border-color:var(--green);color:var(--green);}
 #market-bias-app .mb-pill.down.active{background:rgba(224,82,82,.14);border-color:var(--red);color:var(--red);}
+#market-bias-app .mb-tf-select{
+  background:var(--panel);border:1px solid var(--line);color:var(--text);
+  border-radius:20px;padding:6px 13px;font-family:var(--mono);font-size:12px;cursor:pointer;outline:none;transition:.15s;
+}
+#market-bias-app .mb-tf-select:hover, #market-bias-app .mb-tf-select:focus{border-color:var(--gold);color:var(--gold);}
+#market-bias-app .mb-tf-select.active{background:rgba(201,168,76,.14);border-color:var(--gold);color:var(--gold);font-weight:600;}
 
 #market-bias-app .mb-search-row{flex:1;min-width:220px;max-width:340px;position:relative;}
 #market-bias-app .mb-search-row input{
@@ -231,6 +237,9 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
           <button class="mb-pill up" data-bias="up">▲ Bullish (<span id="cnt-up">0</span>)</button>
           <button class="mb-pill down" data-bias="down">▼ Bearish (<span id="cnt-down">0</span>)</button>
           <button class="mb-pill" data-bias="side">◆ Consolidation (<span id="cnt-side">0</span>)</button>
+          <select id="mb-tf-filter" class="mb-tf-select" aria-label="Filter by timeframe">
+            <option value="all">⏱ All TF</option>
+          </select>
         </div>
         <div class="mb-search-row">
           <span class="mb-search-icon">&#128269;</span>
@@ -294,6 +303,7 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
   let mbAssets = {};
   let mbCurrentAsset = null;
   let mbBiasFilter = 'all';
+  let mbTfFilter = 'all';
   let mbSubscribed = false;
 
   const MB_CCY_FLAG = {
@@ -468,15 +478,44 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
     if(!grid) return;
     const allNames = mbGetAssetNames();
 
-    let upCnt = 0, downCnt = 0, sideCnt = 0;
+    // Populate Timeframe dropdown dynamically from live assets
+    const tfOrder = ['Month','Weekly','Daily','4H','1H','30m','15m','5m','1m'];
+    const tfCounts = {};
     allNames.forEach(a => {
+      const latest = (mbAssets[a].entries || [])[0];
+      const tf = latest && latest.timeframe ? latest.timeframe : '';
+      if(tf) tfCounts[tf] = (tfCounts[tf] || 0) + 1;
+    });
+    const tfKeys = Object.keys(tfCounts).sort((a,b) => {
+      const ia = tfOrder.indexOf(a), ib = tfOrder.indexOf(b);
+      if(ia !== -1 && ib !== -1) return ia - ib;
+      if(ia !== -1) return -1;
+      if(ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+    const tfSel = document.getElementById('mb-tf-filter');
+    if(tfSel){
+      if(mbTfFilter !== 'all' && !tfCounts[mbTfFilter]) mbTfFilter = 'all';
+      tfSel.innerHTML = `<option value="all">⏱ All TF (${allNames.length})</option>` +
+        tfKeys.map(tf => `<option value="${mbEscapeHtml(tf)}">${mbEscapeHtml(tf)} (${tfCounts[tf]})</option>`).join('');
+      tfSel.value = mbTfFilter;
+      tfSel.classList.toggle('active', mbTfFilter !== 'all');
+    }
+
+    const tfMatched = mbTfFilter === 'all' ? allNames : allNames.filter(a => {
+      const latest = (mbAssets[a].entries || [])[0];
+      return latest && latest.timeframe === mbTfFilter;
+    });
+
+    let upCnt = 0, downCnt = 0, sideCnt = 0;
+    tfMatched.forEach(a => {
       const latest = (mbAssets[a].entries || [])[0];
       if(!latest) return;
       if(latest.bias === 'up') upCnt++;
       else if(latest.bias === 'down') downCnt++;
       else sideCnt++;
     });
-    document.getElementById('cnt-all').textContent = allNames.length;
+    document.getElementById('cnt-all').textContent = tfMatched.length;
     document.getElementById('cnt-up').textContent = upCnt;
     document.getElementById('cnt-down').textContent = downCnt;
     document.getElementById('cnt-side').textContent = sideCnt;
@@ -488,7 +527,7 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
 
     const searchEl = document.getElementById('mb-asset-search-input');
     const q = searchEl ? searchEl.value.trim().toUpperCase() : '';
-    const names = allNames.filter(a => {
+    const names = tfMatched.filter(a => {
       if(q && !a.includes(q)) return false;
       if(mbBiasFilter !== 'all'){
         const latest = (mbAssets[a].entries || [])[0];
@@ -609,6 +648,12 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
 
   document.addEventListener('input', function(e){
     if(e.target && e.target.id === 'mb-asset-search-input') mbRenderDashboard();
+  });
+  document.addEventListener('change', function(e){
+    if(e.target && e.target.id === 'mb-tf-filter'){
+      mbTfFilter = e.target.value || 'all';
+      mbRenderDashboard();
+    }
   });
 
   window.mbOpenAsset = mbOpenAsset;
