@@ -296,7 +296,7 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
 </footer>
 
 <script src="admin.js?v=3"></script>
-<script src="site-ui.js?v=1"></script>
+<script src="site-ui.js?v=2"></script>
 <script>
 (function(){
   let mbAssets = {};
@@ -566,25 +566,41 @@ nav.top .inner{max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;ali
     }).join('');
   }
 
-  function mbOpenAsset(asset, skipPush){
+  function mbOpenAsset(asset, fromHistory){
     mbCurrentAsset = asset;
     document.getElementById('dashboard-view').style.display = 'none';
     document.getElementById('detail-view').style.display = 'block';
     document.getElementById('mb-detail-asset-name').innerHTML = mbAssetIconHtml(asset) + `<span>${mbEscapeHtml(asset)}</span>`;
-    if(!skipPush){
-      try { history.replaceState(null, '', '?asset=' + encodeURIComponent(asset)); } catch(e){}
+    if(!fromHistory){
+      try { history.pushState({ mbView: 'detail', asset: asset }, '', '?asset=' + encodeURIComponent(asset)); } catch(e){}
     }
     mbRenderHistory();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function mbShowDashboard(){
+  function mbShowDashboard(fromHistory){
+    if(!fromHistory && history.state && history.state.mbView === 'detail'){
+      history.back();
+      return;
+    }
     mbCurrentAsset = null;
     document.getElementById('detail-view').style.display = 'none';
     document.getElementById('dashboard-view').style.display = 'block';
-    try { history.replaceState(null, '', location.pathname); } catch(e){}
+    if(!fromHistory && location.search){
+      try { history.replaceState({ mbView: 'dashboard' }, '', location.pathname); } catch(e){}
+    }
     mbRenderDashboard();
   }
+
+  window.addEventListener('popstate', function(){
+    const params = new URLSearchParams(location.search);
+    const a = params.get('asset');
+    if(a && mbAssets[a.toUpperCase()]){
+      mbOpenAsset(a.toUpperCase(), true);
+    } else if(mbCurrentAsset){
+      mbShowDashboard(true);
+    }
+  });
 
   function mbRenderHistory(){
     const list = document.getElementById('mb-history-list');

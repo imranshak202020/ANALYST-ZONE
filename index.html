@@ -457,7 +457,7 @@
 </div>
 
 <script src="admin.js?v=3"></script>
-<script src="site-ui.js?v=1"></script>
+<script src="site-ui.js?v=2"></script>
 <script>
 // ---------- Ticker: every topic from MMC_v40.html's table of contents ----------
 const concepts = [
@@ -775,13 +775,25 @@ window.azWhenDbReady(function(db){
   const modal = document.getElementById('market-session-modal');
   const navLink = document.getElementById('market-session-nav-link');
   const closeBtn = document.getElementById('st-modal-close');
-  function openModal(e){ if(e) e.preventDefault(); if(modal) modal.classList.add('open'); }
-  function closeModal(){ if(modal) modal.classList.remove('open'); }
+  function openModal(e){
+    if(e) e.preventDefault();
+    if(modal){
+      modal.classList.add('open');
+      if(typeof window.azPushOverlay === 'function') window.azPushOverlay('session-modal', () => modal.classList.remove('open'));
+    }
+  }
+  function closeModal(){
+    if(typeof window.azCloseOverlay === 'function') window.azCloseOverlay('session-modal');
+    else if(modal) modal.classList.remove('open');
+  }
   if(navLink) navLink.addEventListener('click', openModal);
   if(closeBtn) closeBtn.addEventListener('click', closeModal);
   if(modal) modal.addEventListener('click', e => { if(e.target === modal) closeModal(); });
-  document.addEventListener('keydown', e => { if(e.key === 'Escape') closeModal(); });
-  if(location.hash === '#open-market-session') openModal();
+  document.addEventListener('keydown', e => { if(e.key === 'Escape' && modal && modal.classList.contains('open')) closeModal(); });
+  if(location.hash === '#open-market-session'){
+    try { history.replaceState(null, '', location.pathname); } catch(e){}
+    openModal();
+  }
 })();
 </script>
 

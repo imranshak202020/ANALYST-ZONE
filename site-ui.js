@@ -124,6 +124,30 @@
     });
   }
 
+  // ---------- History-Safe Overlay Helper (1-step Back button everywhere) ----------
+  const __azOverlayClosers = {};
+  window.azPushOverlay = function (id, closeFn) {
+    __azOverlayClosers[id] = closeFn;
+    if (!history.state || history.state.azOverlay !== id) {
+      try { history.pushState({ azOverlay: id }, ''); } catch (e) {}
+    }
+  };
+  window.azCloseOverlay = function (id, fromPop) {
+    if (!fromPop && history.state && history.state.azOverlay === id) {
+      history.back();
+      return;
+    }
+    if (typeof __azOverlayClosers[id] === 'function') __azOverlayClosers[id]();
+  };
+  window.addEventListener('popstate', () => {
+    const activeId = history.state && history.state.azOverlay;
+    Object.keys(__azOverlayClosers).forEach(id => {
+      if (id !== activeId && typeof __azOverlayClosers[id] === 'function') {
+        __azOverlayClosers[id]();
+      }
+    });
+  });
+
   // ---------- Logo Lightbox ----------
   function setupLightbox() {
     if (!document.getElementById('az-logo-lightbox')) {
@@ -131,13 +155,17 @@
       lb.id = 'az-logo-lightbox';
       lb.style.cssText = 'display:none;position:fixed;inset:0;z-index:10005;background:rgba(0,0,0,.88);align-items:center;justify-content:center;cursor:zoom-out;padding:20px;';
       lb.innerHTML = '<img id="az-logo-lightbox-img" src="" style="max-width:92%;max-height:90vh;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.7);border:1px solid #242a35;">';
-      lb.addEventListener('click', () => { lb.style.display = 'none'; });
+      lb.addEventListener('click', () => window.azCloseOverlay('lightbox'));
       document.body.appendChild(lb);
     }
     window.azOpenLightbox = function (src) {
       const img = document.getElementById('az-logo-lightbox-img');
       const lb = document.getElementById('az-logo-lightbox');
-      if (img && lb && src) { img.src = src; lb.style.display = 'flex'; }
+      if (img && lb && src) {
+        img.src = src;
+        lb.style.display = 'flex';
+        window.azPushOverlay('lightbox', () => { lb.style.display = 'none'; });
+      }
     };
     document.querySelectorAll('.logo .mark, .sitelogo .mark').forEach(img => {
       img.style.cursor = 'zoom-in';
@@ -309,10 +337,10 @@
     `;
     document.body.appendChild(modal);
 
-    const close = () => modal.classList.remove('open');
+    const close = () => window.azCloseOverlay('info-modal');
     modal.querySelector('.mclose').addEventListener('click', close);
     modal.addEventListener('click', e => { if (e.target === modal) close(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && modal.classList.contains('open')) close(); });
 
     function bindCalc() {
       const balEl = document.getElementById('az-c-bal');
@@ -342,6 +370,7 @@
       document.getElementById('az-info-title').textContent = item.title;
       document.getElementById('az-info-body').innerHTML = item.html;
       modal.classList.add('open');
+      window.azPushOverlay('info-modal', () => modal.classList.remove('open'));
       if (key === 'calc') bindCalc();
     };
 

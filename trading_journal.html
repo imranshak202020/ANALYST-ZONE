@@ -439,7 +439,7 @@
 </div>
 
 <script src="admin.js?v=3"></script>
-<script src="site-ui.js?v=1"></script>
+<script src="site-ui.js?v=2"></script>
 <script>
 let trades = [];
 let page = 1;
@@ -821,8 +821,12 @@ function viewNote(id){
   document.getElementById('nmTags').innerHTML = (resTagMap[t.result] || '') + `<span class="nm-tag">${(Number(t.rr)>=0?'+':'')+Number(t.rr).toFixed(2)}R</span>`;
   document.getElementById('nmText').textContent = t.note || 'No note for this trade.';
   noteModalBg.classList.add('open');
+  if(typeof window.azPushOverlay === 'function') window.azPushOverlay('note-modal', () => noteModalBg.classList.remove('open'));
 }
-function closeNoteModal(){ noteModalBg.classList.remove('open'); }
+function closeNoteModal(){
+  if(typeof window.azCloseOverlay === 'function') window.azCloseOverlay('note-modal');
+  else noteModalBg.classList.remove('open');
+}
 document.getElementById('noteModalClose').onclick = closeNoteModal;
 document.getElementById('noteModalCloseBtn').onclick = closeNoteModal;
 noteModalBg.addEventListener('click', e=>{ if(e.target===noteModalBg) closeNoteModal(); });
