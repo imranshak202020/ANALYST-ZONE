@@ -91,6 +91,14 @@
   .bs-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:15px 16px;text-decoration:none;display:flex;flex-direction:column;gap:8px;transition:border-color .15s, transform .12s;}
   .bs-card:hover{border-color:var(--gold-dim);transform:translateY(-2px);}
   .bs-top{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+  .bs-pair-wrap{display:flex;align-items:center;gap:8px;min-width:0;}
+  .bs-icon{position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex:0 0 auto;}
+  .bs-icon img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;background:#1a1e28;}
+  .bs-icon-pair{width:32px;}
+  .bs-icon-pair img{position:absolute;width:19px;height:19px;border:2px solid var(--panel);box-sizing:content-box;}
+  .bs-icon-pair img:first-child{left:0;top:0;z-index:2;}
+  .bs-icon-pair img:last-child{left:12px;top:6px;z-index:1;}
+  .bs-icon-fb{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-family:var(--mono);font-weight:700;color:#0d0f14;flex:0 0 auto;}
   .bs-pair{font-family:'Playfair Display',serif;font-weight:700;font-size:18px;color:var(--text);}
   .bs-badge{font-family:var(--mono);font-size:11px;padding:3px 8px;border-radius:14px;text-transform:uppercase;}
   .bs-badge.up{background:rgba(78,203,113,.12);color:var(--green);border:1px solid rgba(78,203,113,.35);}
@@ -528,6 +536,82 @@ function renderReviews(list){
 renderReviews(seedReviews);
 
 // ---------- Live Firestore Sync (Bias Snapshot + Journal Stats + Reviews) ----------
+const BS_TV_CDN = 'https://s3-symbol-logo.tradingview.com/';
+const BS_CCY_FLAG = {
+  USD:'US', EUR:'EU', GBP:'GB', JPY:'JP', CHF:'CH', CAD:'CA', AUD:'AU', NZD:'NZ',
+  CNY:'CN', CNH:'CN', HKD:'HK', SGD:'SG', ZAR:'ZA', TRY:'TR', MXN:'MX', SEK:'SE',
+  NOK:'NO', DKK:'DK', PLN:'PL', INR:'IN', RUB:'RU', KRW:'KR', BRL:'BR', THB:'TH',
+  IDR:'ID', PHP:'PH', CZK:'CZ', HUF:'HU', ILS:'IL', SAR:'SA', AED:'AE'
+};
+const BS_SYMBOL_OVERRIDE = {
+  XAUUSD:{t:'tvpair', v1:'metal/gold.svg', v2:'country/US.svg'},
+  GOLD:{t:'tv', v:'metal/gold.svg'}, XAU:{t:'tv', v:'metal/gold.svg'},
+  XAGUSD:{t:'tvpair', v1:'metal/silver.svg', v2:'country/US.svg'},
+  SILVER:{t:'tv', v:'metal/silver.svg'}, XAG:{t:'tv', v:'metal/silver.svg'},
+  XCUUSD:{t:'tvpair', v1:'metal/copper.svg', v2:'country/US.svg'},
+  COPPER:{t:'tv', v:'metal/copper.svg'}, XCU:{t:'tv', v:'metal/copper.svg'},
+  USOIL:{t:'tv', v:'crude-oil.svg'}, UKOIL:{t:'tv', v:'crude-oil.svg'},
+  WTI:{t:'tv', v:'crude-oil.svg'}, BRENT:{t:'tv', v:'crude-oil.svg'},
+  NATGAS:{t:'tv', v:'natural-gas.svg'},
+  BTC:{t:'tv', v:'crypto/XTVCBTC.svg'}, BTCUSD:{t:'tvpair', v1:'crypto/XTVCBTC.svg', v2:'country/US.svg'}, XBTUSD:{t:'tvpair', v1:'crypto/XTVCBTC.svg', v2:'country/US.svg'},
+  ETH:{t:'tv', v:'crypto/XTVCETH.svg'}, ETHUSD:{t:'tvpair', v1:'crypto/XTVCETH.svg', v2:'country/US.svg'},
+  XRP:{t:'tv', v:'crypto/XTVCXRP.svg'}, XRPUSD:{t:'tvpair', v1:'crypto/XTVCXRP.svg', v2:'country/US.svg'},
+  LTC:{t:'tv', v:'crypto/XTVCLTC.svg'}, LTCUSD:{t:'tvpair', v1:'crypto/XTVCLTC.svg', v2:'country/US.svg'},
+  SOL:{t:'tv', v:'crypto/XTVCSOL.svg'}, SOLUSD:{t:'tvpair', v1:'crypto/XTVCSOL.svg', v2:'country/US.svg'},
+  BNB:{t:'tv', v:'crypto/XTVCBNB.svg'}, BNBUSD:{t:'tvpair', v1:'crypto/XTVCBNB.svg', v2:'country/US.svg'},
+  DOGE:{t:'tv', v:'crypto/XTVCDOGE.svg'}, DOGEUSD:{t:'tvpair', v1:'crypto/XTVCDOGE.svg', v2:'country/US.svg'},
+  ADA:{t:'tv', v:'crypto/XTVCADA.svg'}, ADAUSD:{t:'tvpair', v1:'crypto/XTVCADA.svg', v2:'country/US.svg'},
+  US30:{t:'tv', v:'indices/dow-30.svg'}, DJ30:{t:'tv', v:'indices/dow-30.svg'},
+  US100:{t:'tv', v:'indices/nasdaq-100.svg'}, NAS100:{t:'tv', v:'indices/nasdaq-100.svg'}, USTEC:{t:'tv', v:'indices/nasdaq-100.svg'},
+  US500:{t:'tv', v:'indices/s-and-p-500.svg'}, SPX500:{t:'tv', v:'indices/s-and-p-500.svg'},
+  UK100:{t:'tv', v:'indices/uk-100.svg'},
+  GER40:{t:'tv', v:'indices/dax.svg'}, GER30:{t:'tv', v:'indices/dax.svg'}, GERMANY40:{t:'tv', v:'indices/dax.svg'},
+  FRA40:{t:'tv', v:'indices/cac-40.svg'},
+  JPN225:{t:'tv', v:'indices/nikkei-225.svg'}, JP225:{t:'tv', v:'indices/nikkei-225.svg'},
+  AUS200:{t:'tv', v:'indices/asx-200.svg'}, HK50:{t:'tv', v:'indices/hang-seng.svg'},
+  AAPL:{t:'tv', v:'apple.svg'}, TSLA:{t:'tv', v:'tesla.svg'}, NVDA:{t:'tv', v:'nvidia.svg'},
+  MSFT:{t:'tv', v:'microsoft.svg'}, AMZN:{t:'tv', v:'amazon.svg'}, META:{t:'tv', v:'meta-platforms.svg'},
+  GOOGL:{t:'tv', v:'alphabet.svg'}, GOOG:{t:'tv', v:'alphabet.svg'},
+  'SPACE-X':{t:'tv', v:'spacex.svg'}, SPACEX:{t:'tv', v:'spacex.svg'}
+};
+const BS_FB_COLORS = ['#c9a84c','#4ecb71','#e05252','#5b8def','#c56be0','#e0a052'];
+function bsFallbackIconHtml(name){
+  let h = 0;
+  for(let i=0;i<name.length;i++) h = (h*31 + name.charCodeAt(i)) % 997;
+  return `<span class="bs-icon-fb" style="background:${BS_FB_COLORS[h % BS_FB_COLORS.length]}">${escapeHtml(name.slice(0,2))}</span>`;
+}
+window.bsIconErr = function(imgEl, name){ imgEl.outerHTML = bsFallbackIconHtml(name); };
+function bsAssetIconHtml(rawName){
+  const name = (rawName || '').trim().toUpperCase();
+  if(!name) return bsFallbackIconHtml('?');
+  const ov = BS_SYMBOL_OVERRIDE[name];
+  if(ov){
+    if(ov.t === 'tv'){
+      return `<span class="bs-icon"><img src="${BS_TV_CDN}${ov.v}" alt="" onerror="bsIconErr(this,'${escapeHtml(name)}')"></span>`;
+    }
+    if(ov.t === 'tvpair'){
+      return `<span class="bs-icon bs-icon-pair">` +
+        `<img src="${BS_TV_CDN}${ov.v1}" alt="" onerror="this.style.opacity='0'">` +
+        `<img src="${BS_TV_CDN}${ov.v2}" alt="" onerror="this.style.opacity='0'">` +
+        `</span>`;
+    }
+  }
+  if(name.length === 6){
+    const c1 = BS_CCY_FLAG[name.slice(0,3)];
+    const c2 = BS_CCY_FLAG[name.slice(3,6)];
+    if(c1 && c2){
+      return `<span class="bs-icon bs-icon-pair">` +
+        `<img src="${BS_TV_CDN}country/${c1}.svg" alt="" onerror="this.style.opacity='0'">` +
+        `<img src="${BS_TV_CDN}country/${c2}.svg" alt="" onerror="this.style.opacity='0'">` +
+        `</span>`;
+    }
+  }
+  if(BS_CCY_FLAG[name]){
+    return `<span class="bs-icon"><img src="${BS_TV_CDN}country/${BS_CCY_FLAG[name]}.svg" alt="" onerror="bsIconErr(this,'${escapeHtml(name)}')"></span>`;
+  }
+  return bsFallbackIconHtml(name);
+}
+
 function renderHomeBias(items){
   const pairsEl = document.getElementById('home-stat-pairs');
   if(pairsEl) pairsEl.textContent = items.length;
@@ -545,7 +629,7 @@ function renderHomeBias(items){
       return `
         <a class="bs-card" href="market-bias-tracker.html?asset=${encodeURIComponent(x.asset)}">
           <div class="bs-top">
-            <span class="bs-pair">${escapeHtml(x.asset)}</span>
+            <span class="bs-pair-wrap">${bsAssetIconHtml(x.asset)}<span class="bs-pair">${escapeHtml(x.asset)}</span></span>
             <span class="bs-badge ${meta.cls}">${meta.lbl}</span>
           </div>
           <div class="bs-meta">
